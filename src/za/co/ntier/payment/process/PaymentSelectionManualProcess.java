@@ -101,8 +101,7 @@ public class PaymentSelectionManualProcess extends SvrProcess {
 			Map.Entry<Boolean, ProcessInfo> runResult = PaymentSelectionManualProcess.runProcessGeneratePayment(isOnePaymentPerInvoice, 
 					getCtx(), get_TrxName(), getProcessInfo().getProcessUI(), m_ps.getC_PaySelection_ID());
 			if (!runResult.getKey()) {
-				addLog(runResult.getValue().getSummary());
-				return "@Error@";
+				throw new AdempiereException(runResult.getValue().getSummary());
 			}
 		}
 		

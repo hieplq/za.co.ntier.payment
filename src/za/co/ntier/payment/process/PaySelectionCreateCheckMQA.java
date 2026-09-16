@@ -120,7 +120,7 @@ public class PaySelectionCreateCheckMQA extends SvrProcess
 		{
 			int C_BPartner_ID = check.getC_BPartner_ID();
 			MBPartner bp = MBPartner.get(getCtx(), C_BPartner_ID);
-			StringBuilder msg = new StringBuilder("@NotFound@ @C_BP_BankAccount@: ").append(bp.getValue()).append("_").append(bp.getName());
+			StringBuilder msg = new StringBuilder("@NotFound@ @C_BP_BankAccount_ID@: ").append(bp.getValue()).append("_").append(bp.getName());
 			throw new AdempiereUserError(msg.toString());
 		}
 		if (!check.save())
