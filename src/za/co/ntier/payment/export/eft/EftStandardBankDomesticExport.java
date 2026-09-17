@@ -138,7 +138,7 @@ public class EftStandardBankDomesticExport extends PaymentExportSupport {
 			for(Integer bPartnerNotFoundApprovalAcct : bPartnerNotFoundApprovalAccts) {
 				MBPartner partner = MBPartner.get(Env.getCtx(), bPartnerNotFoundApprovalAcct);
 				if(!bPartnerNotFoundApprovalAcctNames.isEmpty()) {
-                    bPartnerNotFoundApprovalAcctNames.append("\n");
+                    bPartnerNotFoundApprovalAcctNames.append("<br/>");
                 }
 				bPartnerNotFoundApprovalAcctNames.append(partner.getValue()).append("_").append(partner.getName());
 			}

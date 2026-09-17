@@ -1,8 +1,12 @@
 package za.co.ntier.payment.process;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.logging.Level;
 
+import org.compiere.model.MBPBankAccount;
 import org.compiere.model.MBPartner;
 import org.compiere.model.MPaySelection;
 import org.compiere.model.MPaySelectionCheck;
@@ -66,6 +70,11 @@ public class PaySelectionCreateCheckMQA extends SvrProcess
 			throw new IllegalArgumentException("@Processed@");
 		//
 		MPaySelectionLine[] lines = psel.getLines(false);
+
+		// Validate every vendor's bank account before creating any checks, so all
+		// invalid vendors are reported together instead of stopping at the first one.
+		validateBankAccounts(lines);
+
 		for (int i = 0; i < lines.length; i++)
 		{
 			MPaySelectionLine line = lines[i];
@@ -80,6 +89,48 @@ public class PaySelectionCreateCheckMQA extends SvrProcess
 		StringBuilder msgreturn = new StringBuilder("@C_PaySelectionCheck_ID@ - #").append(m_list.size());
 		return msgreturn.toString();
 	}	//	doIt
+
+	/**
+	 * Validates every line's vendor has a usable bank account before any
+	 * MPaySelectionCheck is created/saved, so all invalid vendors are reported
+	 * together in one error instead of stopping at the first one encountered.
+	 */
+	private void validateBankAccounts(MPaySelectionLine[] lines) throws Exception
+	{
+		List<Integer> invalidBPartners = new ArrayList<>();
+		Set<Integer> checkedBPartners = new HashSet<>();
+
+		for (MPaySelectionLine line : lines)
+		{
+			if (!line.isActive() || line.isProcessed())
+				continue;
+
+			int C_BPartner_ID = line.getInvoice().getC_BPartner_ID();
+			if (!checkedBPartners.add(C_BPartner_ID))
+				continue;
+
+			String PaymentRule = line.getPaymentRule();
+			if (p_PaymentRule != null && !X_C_Order.PAYMENTRULE_DirectDebit.equals(PaymentRule))
+				PaymentRule = p_PaymentRule;
+
+			MPaySelectionCheck check = new MPaySelectionCheck(line, PaymentRule);
+			if (!check.isValid() || (check.isDirect() && !hasApprovedBankAccount(check.getC_BPartner_ID())))
+				invalidBPartners.add(C_BPartner_ID);
+		}
+
+		if (!invalidBPartners.isEmpty())
+		{
+			StringBuilder names = new StringBuilder();
+			for (Integer C_BPartner_ID : invalidBPartners)
+			{
+				MBPartner bp = MBPartner.get(getCtx(), C_BPartner_ID);
+				if (names.length() > 0)
+					names.append(", ");
+				names.append(bp.getValue()).append("_").append(bp.getName());
+			}
+			throw new AdempiereUserError("Invalid Bank Account: " + names);
+		}
+	}	//	validateBankAccounts
 
 	/**
 	 * 	Create Check from line
@@ -116,11 +167,11 @@ public class PaySelectionCreateCheckMQA extends SvrProcess
 				PaymentRule = p_PaymentRule;
 		}
 		MPaySelectionCheck check = new MPaySelectionCheck(line, PaymentRule);
-		if (!check.isValid())
+		if (!check.isValid() || (check.isDirect() && !hasApprovedBankAccount(check.getC_BPartner_ID())))
 		{
 			int C_BPartner_ID = check.getC_BPartner_ID();
 			MBPartner bp = MBPartner.get(getCtx(), C_BPartner_ID);
-			StringBuilder msg = new StringBuilder("@NotFound@ @C_BP_BankAccount_ID@: ").append(bp.getValue()).append("_").append(bp.getName());
+			StringBuilder msg = new StringBuilder("Invalid Bank Account: ").append(bp.getValue()).append("_").append(bp.getName());
 			throw new AdempiereUserError(msg.toString());
 		}
 		if (!check.save())
@@ -131,5 +182,25 @@ public class PaySelectionCreateCheckMQA extends SvrProcess
 			throw new IllegalStateException("Cannot save MPaySelectionLine");
 		m_list.add(check);
 	}	//	createCheck
+
+	/**
+	 * A vendor's bank account is approved for payment when it has a branch number
+	 * and ZZ_Approve is set. Mirrors the same criteria used by the Payments Export
+	 * (EftStandardBankDomesticExport.buildEftSbdDetail), so an unapproved account is
+	 * caught here instead of only failing later at export time.
+	 */
+	private boolean hasApprovedBankAccount(int C_BPartner_ID)
+	{
+		MBPBankAccount[] bankAccounts = MBPBankAccount.getOfBPartner(getCtx(), C_BPartner_ID);
+		for (MBPBankAccount account : bankAccounts)
+		{
+			String branchNum = account.get_ValueAsString("ZZ_Branch_Number");
+			if (branchNum != null)
+				branchNum = branchNum.trim();
+			if (branchNum != null && !branchNum.isEmpty() && account.get_ValueAsBoolean("ZZ_Approve"))
+				return true;
+		}
+		return false;
+	}	//	hasApprovedBankAccount
 
 }	//	PaySelectionCreateCheckMQA
