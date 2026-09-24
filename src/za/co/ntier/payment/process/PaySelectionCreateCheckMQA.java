@@ -120,15 +120,16 @@ public class PaySelectionCreateCheckMQA extends SvrProcess
 
 		if (!invalidBPartners.isEmpty())
 		{
-			StringBuilder names = new StringBuilder();
+			// One log entry per vendor - the error dialog renders each as its own line.
+			// These land on this process's own ProcessInfo; when run nested (from
+			// PaymentSelectionManualProcess) that caller copies them onto the ProcessInfo
+			// the dialog is actually built from - see runProcessGeneratePayment's caller.
 			for (Integer C_BPartner_ID : invalidBPartners)
 			{
 				MBPartner bp = MBPartner.get(getCtx(), C_BPartner_ID);
-				if (names.length() > 0)
-					names.append(", ");
-				names.append(bp.getValue()).append("_").append(bp.getName());
+				addLog("Invalid Bank Account: " + bp.getValue() + "_" + bp.getName());
 			}
-			throw new AdempiereUserError("Invalid Bank Account: " + names);
+			throw new AdempiereUserError("Invalid Bank Account");
 		}
 	}	//	validateBankAccounts
 

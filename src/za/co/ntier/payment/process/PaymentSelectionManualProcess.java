@@ -31,6 +31,7 @@ import org.compiere.model.MRefList;
 import org.compiere.model.X_C_Order;
 import org.compiere.model.X_C_PaySelection;
 import org.compiere.process.ProcessInfo;
+import org.compiere.process.ProcessInfoLog;
 import org.compiere.process.ProcessInfoParameter;
 import org.compiere.process.SvrProcess;
 import org.compiere.util.CLogger;
@@ -101,7 +102,18 @@ public class PaymentSelectionManualProcess extends SvrProcess {
 			Map.Entry<Boolean, ProcessInfo> runResult = PaymentSelectionManualProcess.runProcessGeneratePayment(isOnePaymentPerInvoice, 
 					getCtx(), get_TrxName(), getProcessInfo().getProcessUI(), m_ps.getC_PaySelection_ID());
 			if (!runResult.getKey()) {
-				throw new AdempiereException(runResult.getValue().getSummary());
+				// The nested process ran under its own AD_PInstance, so its log entries are
+				// invisible to the error dialog - that is built from this process's ProcessInfo.
+				// Copy them across so each one still shows as its own line.
+				ProcessInfo innerPi = runResult.getValue();
+				ProcessInfoLog[] innerLogs = innerPi.getLogs();
+				if (innerLogs != null) {
+					for (ProcessInfoLog innerLog : innerLogs) {
+						if (innerLog.getP_Msg() != null)
+							addLog(innerLog.getP_Msg());
+					}
+				}
+				throw new AdempiereException(innerPi.getSummary());
 			}
 		}
 		
